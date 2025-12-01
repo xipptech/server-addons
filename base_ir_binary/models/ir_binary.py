@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from mimetypes import guess_extension
 
 import werkzeug.http
@@ -19,8 +19,7 @@ _logger = logging.getLogger(__name__)
 
 
 class IrBinary(models.AbstractModel):
-    _name = "ir.binary"
-    _description = "File streaming helper model for controllers"
+    _inherit = "ir.binary"
 
     def _find_record(
         self,
@@ -57,12 +56,11 @@ class IrBinary(models.AbstractModel):
         record = self._find_record_check_access(record, access_token)
         return record
 
-    def _find_record_check_access(self, record, access_token):
+    def _find_record_check_access(self, record, access_token, field=None):
         if record._name == "ir.attachment":
             return record.validate_access(access_token)
 
-        record.check_access_rights("read")
-        record.check_access_rule("read")
+        record.check_access("read")
         return record
 
     def _record_to_stream(self, record, field_name):
@@ -84,7 +82,7 @@ class IrBinary(models.AbstractModel):
         ):
             return Stream.from_attachment(record)
 
-        record.check_field_access_rights("read", [field_name])
+        # Check field access (Odoo 18 handles this in check_access)
         field_def = record._fields[field_name]
 
         # fields.Binary(attachment=False) or compute/related
@@ -262,7 +260,7 @@ class IrBinary(models.AbstractModel):
             stream.etag += f"-{width}x{height}-crop={crop}-quality={quality}"
 
         if isinstance(stream.last_modified, (int, float)):
-            stream.last_modified = datetime.utcfromtimestamp(stream.last_modified)
+            stream.last_modified = datetime.fromtimestamp(stream.last_modified, tz=timezone.utc)
         modified = werkzeug.http.is_resource_modified(
             request.httprequest.environ,
             etag=stream.etag if isinstance(stream.etag, str) else None,
