@@ -10,6 +10,7 @@ from odoo.http import request
 from odoo.tools import file_open
 from odoo.tools.image import image_guess_size_from_field_name, image_process
 from odoo.tools.mimetypes import get_extension, guess_mimetype
+from odoo.tools.misc import verify_limited_field_access_token
 
 from ..http import Stream
 from ..misc import replace_exceptions
@@ -27,6 +28,7 @@ class IrBinary(models.AbstractModel):
         res_model="ir.attachment",
         res_id=None,
         access_token=None,
+        field=None,
     ):
         """
         Find and return a record either using an xmlid either a model+id
@@ -40,6 +42,7 @@ class IrBinary(models.AbstractModel):
         :param Optional[id] res_id: id of the record
         :param Optional[str] access_token: access token to use instead
             of the access rights and access rules.
+        :param Optional[str] field: field name for limited field access token
         :returns: single record
         :raises MissingError: when no record was found.
         """
@@ -52,8 +55,9 @@ class IrBinary(models.AbstractModel):
             raise MissingError(
                 f"No record found for xmlid={xmlid}, res_model={res_model}, id={res_id}"
             )
-
-        record = self._find_record_check_access(record, access_token)
+        if access_token and verify_limited_field_access_token(record, field, access_token):
+            return record.sudo()
+        record = self._find_record_check_access(record, access_token, field)
         return record
 
     def _find_record_check_access(self, record, access_token, field=None):
